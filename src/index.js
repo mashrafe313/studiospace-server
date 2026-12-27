@@ -212,6 +212,41 @@ app.patch("/api/bookings/:id/cancel", verifyToken, async (req, res, next) => {
   } catch (err) { return next(err); }
 });
 
+
+app.get("/api/bookings/incoming", verifyToken, async (req, res, next) => {
+  try {
+    const bookings = await store.listIncomingBookings(req.user.email);
+    res.json({ success: true, data: bookings });
+  } catch (err) { next(err); }
+});
+
+// Hosts move bookings Pending -> Confirmed -> Completed (or cancel a request).
+app.patch("/api/bookings/:id/status", verifyToken, async (req, res, next) => {
+  try {
+    const { status } = req.body || {};
+    if (!["Confirmed", "Completed", "Cancelled"].includes(status)) {
+      return res.status(400).json({ success: false, message: "Invalid status" });
+    }
+    const booking = await store.getBooking(req.params.id);
+    if (!booking) return res.status(404).json({ success: false, message: "Booking not found" });
+    const studio = await store.getStudio(booking.studioId);
+    if (!studio || studio.ownerEmail !== req.user.email) {
+      return res.status(403).json({ success: false, message: "Forbidden: not your studio" });
+    }
+    if (status === "Confirmed") {
+      const confirmed = await store.bookingsForStudio(booking.studioId, booking.date);
+      const clash = confirmed.find((b) => b._id !== booking._id &&
+        toMinutes(booking.startTime) < toMinutes(b.endTime) &&
+        toMinutes(booking.endTime) > toMinutes(b.startTime));
+      if (clash) {
+        return res.status(409).json({ success: false, message: "That slot overlaps an already confirmed booking" });
+      }
+    }
+    const updated = await store.updateBookingStatus(req.params.id, status);
+    return res.json({ success: true, message: `Booking ${status.toLowerCase()}`, data: updated });
+  } catch (err) { return next(err); }
+});
+
 // --- Wishlist (optional requirement) ---------------------------------------
 app.get("/api/wishlist", verifyToken, async (req, res, next) => {
   try {

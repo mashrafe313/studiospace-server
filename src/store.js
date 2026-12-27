@@ -161,6 +161,17 @@ async function updateBookingStatus(id, status) {
   return clean(row);
 }
 
+async function listIncomingBookings(ownerEmail) {
+  const owned = await listStudios({ email: ownerEmail });
+  const ids = owned.map((s) => String(s._id));
+  if (db) {
+    const rows = await db.collection("bookings")
+      .find({ studioId: { $in: ids } }).sort({ createdAt: -1 }).toArray();
+    return rows.map(clean);
+  }
+  return memory.bookings.filter((b) => ids.includes(b.studioId)).map(clean);
+}
+
 async function toggleWishlist(email, studioId) {
   if (db) {
     const existing = await db.collection("wishlist").findOne({ email, studioId: String(studioId) });
@@ -187,6 +198,6 @@ async function listWishlist(email) {
 
 module.exports = {
   init, listStudios, getStudio, createStudio, updateStudio, deleteStudio,
-  listBookings, bookingsForStudio, createBooking, getBooking, updateBookingStatus,
+  listBookings, listIncomingBookings, bookingsForStudio, createBooking, getBooking, updateBookingStatus,
   toggleWishlist, listWishlist,
 };
