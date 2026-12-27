@@ -3,7 +3,10 @@
 Express + MongoDB API for **StudioSpace**, a peer-to-peer creative workspace and
 production studio sharing platform. The client lives in its own repository.
 
-**Live API:** _add your deployed server URL here (e.g. https://studiospace-server.onrender.com)_
+**Live API:** https://studiospace-server-2ysd.onrender.com
+
+**Client repository:** https://github.com/mashrafe313/studiospace-client
+**Live site:** https://studiospace-client-professionals8.vercel.app
 
 ## Features
 
