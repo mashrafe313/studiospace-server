@@ -124,6 +124,85 @@ app.delete("/api/studios/:id", verifyToken, async (req, res, next) => {
   } catch (err) { return next(err); }
 });
 
+// --- Bookings ---------------------------------------------------------------
+// Challenge 2 — double-booking prevention: before saving, check the requested
+// hours against existing Confirmed bookings for the same studio and date and
+// reject any overlap with a clear error.
+const toMinutes = (t) => {
+  const [h, m] = String(t || "").split(":").map(Number);
+  return Number.isFinite(h) ? h * 60 + (m || 0) : NaN;
+};
+
+app.post("/api/bookings", verifyToken, async (req, res, next) => {
+  try {
+    const { studioId, date, startTime, endTime, guests, notes } = req.body || {};
+    if (!studioId || !date || !startTime || !endTime) {
+      return res.status(400).json({ success: false, message: "Studio, date, start and end time are required" });
+    }
+    const start = toMinutes(startTime);
+    const end = toMinutes(endTime);
+    if (!(end > start)) {
+      return res.status(400).json({ success: false, message: "End time must be after start time" });
+    }
+    const studio = await store.getStudio(studioId);
+    if (!studio) return res.status(404).json({ success: false, message: "Studio not found" });
+    if (Number(guests) > studio.maxCapacity) {
+      return res.status(400).json({ success: false, message: `This studio holds a maximum of ${studio.maxCapacity} people` });
+    }
+
+    const confirmed = await store.bookingsForStudio(studioId, date);
+    const clash = confirmed.find((b) => start < toMinutes(b.endTime) && end > toMinutes(b.startTime));
+    if (clash) {
+      return res.status(409).json({
+        success: false,
+        message: `That time overlaps a confirmed booking (${clash.startTime}–${clash.endTime}). Please choose another slot.`,
+      });
+    }
+
+    const hours = (end - start) / 60;
+    const booking = await store.createBooking({
+      studioId: String(studioId),
+      studioTitle: studio.title,
+      studioImage: studio.image,
+      location: studio.location,
+      date, startTime, endTime,
+      guests: Number(guests) || 1,
+      notes: notes || "",
+      hours,
+      hourlyRate: studio.hourlyRate,
+      securityDeposit: studio.securityDeposit,
+      totalPrice: Math.round(hours * studio.hourlyRate * 100) / 100,
+      userEmail: req.user.email,
+      userName: req.user.name || "",
+      status: "Pending",
+    });
+    return res.status(201).json({ success: true, message: "Booking request sent", data: booking });
+  } catch (err) { return next(err); }
+});
+
+app.get("/api/bookings", verifyToken, async (req, res, next) => {
+  try {
+    // A user only ever sees their own bookings, whatever email they pass.
+    const bookings = await store.listBookings(req.user.email);
+    res.json({ success: true, data: bookings });
+  } catch (err) { next(err); }
+});
+
+app.patch("/api/bookings/:id/cancel", verifyToken, async (req, res, next) => {
+  try {
+    const booking = await store.getBooking(req.params.id);
+    if (!booking) return res.status(404).json({ success: false, message: "Booking not found" });
+    if (booking.userEmail !== req.user.email) {
+      return res.status(403).json({ success: false, message: "Forbidden: not your booking" });
+    }
+    if (booking.status !== "Pending") {
+      return res.status(400).json({ success: false, message: "Only pending bookings can be cancelled" });
+    }
+    const updated = await store.updateBookingStatus(req.params.id, "Cancelled");
+    return res.json({ success: true, message: "Booking cancelled", data: updated });
+  } catch (err) { return next(err); }
+});
+
 // __MORE_ROUTES__
 
 app.use((req, res) => res.status(404).json({ success: false, message: "Route not found" }));
