@@ -30,11 +30,20 @@ app.get("/", (req, res) => {
 // the protected routes below. In local demo mode (no secret configured) the
 // client may call it directly after its demo sign-in.
 app.post("/api/auth/token", (req, res) => {
-  const { email, name } = req.body || {};
+  const { email, name, exp, signature } = req.body || {};
   if (!email) return res.status(400).json({ success: false, message: "Email is required" });
   const bridgeSecret = process.env.TOKEN_BRIDGE_SECRET;
-  if (bridgeSecret && req.headers["x-bridge-secret"] !== bridgeSecret) {
-    return res.status(401).json({ success: false, message: "Unauthorized token request" });
+  if (bridgeSecret) {
+    // The Next.js server verified the BetterAuth session and signed this
+    // short-lived assertion; verify it before minting the JWT cookie.
+    const crypto = require("crypto");
+    const expected = crypto.createHmac("sha256", bridgeSecret)
+      .update(`${email}|${name || ""}|${exp}`).digest("hex");
+    const valid = signature && exp > Date.now() &&
+      crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(String(signature).padEnd(expected.length, "0").slice(0, expected.length)));
+    if (!valid) {
+      return res.status(401).json({ success: false, message: "Unauthorized token request" });
+    }
   }
   issueToken(res, { email, name });
   return res.json({ success: true, message: "Token issued" });
