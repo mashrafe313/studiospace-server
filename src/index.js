@@ -203,7 +203,25 @@ app.patch("/api/bookings/:id/cancel", verifyToken, async (req, res, next) => {
   } catch (err) { return next(err); }
 });
 
-// __MORE_ROUTES__
+// --- Wishlist (optional requirement) ---------------------------------------
+app.get("/api/wishlist", verifyToken, async (req, res, next) => {
+  try {
+    res.json({ success: true, data: await store.listWishlist(req.user.email) });
+  } catch (err) { next(err); }
+});
+
+app.post("/api/wishlist", verifyToken, async (req, res, next) => {
+  try {
+    const { studioId } = req.body || {};
+    if (!studioId) return res.status(400).json({ success: false, message: "studioId is required" });
+    const result = await store.toggleWishlist(req.user.email, studioId);
+    return res.json({
+      success: true,
+      message: result.saved ? "Saved to your wishlist" : "Removed from your wishlist",
+      data: result,
+    });
+  } catch (err) { return next(err); }
+});
 
 app.use((req, res) => res.status(404).json({ success: false, message: "Route not found" }));
 // eslint-disable-next-line no-unused-vars
