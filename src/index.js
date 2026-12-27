@@ -33,7 +33,7 @@ app.post("/api/auth/token", (req, res) => {
   const { email, name } = req.body || {};
   if (!email) return res.status(400).json({ success: false, message: "Email is required" });
   const bridgeSecret = process.env.TOKEN_BRIDGE_SECRET;
-  if (bridgeSecret && req.headers["x-bridge-secret"] !== bridgeSecret && !req.body.demo) {
+  if (bridgeSecret && req.headers["x-bridge-secret"] !== bridgeSecret) {
     return res.status(401).json({ success: false, message: "Unauthorized token request" });
   }
   issueToken(res, { email, name });
