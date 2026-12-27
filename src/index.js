@@ -66,6 +66,64 @@ app.get("/api/studios/:id", async (req, res, next) => {
   } catch (err) { return next(err); }
 });
 
+// --- Studios: protected mutations ------------------------------------------
+const studioFields = (body, user) => ({
+  title: String(body.title || "").trim(),
+  category: body.category || "Photo Studio",
+  hourlyRate: Number(body.hourlyRate) || 0,
+  securityDeposit: Number(body.securityDeposit) || 0,
+  maxCapacity: Number(body.maxCapacity) || 1,
+  location: String(body.location || "").trim(),
+  image: String(body.image || "").trim(),
+  gallery: Array.isArray(body.gallery) && body.gallery.length ? body.gallery : [body.image].filter(Boolean),
+  amenities: Array.isArray(body.amenities) ? body.amenities : [],
+  overview: String(body.overview || "").trim(),
+  ownerName: user.name || body.ownerName || "",
+  ownerEmail: user.email,
+});
+
+app.post("/api/studios", verifyToken, async (req, res, next) => {
+  try {
+    const data = studioFields(req.body || {}, req.user);
+    if (!data.title || !data.location || !data.image || data.hourlyRate <= 0) {
+      return res.status(400).json({ success: false, message: "Title, location, image and a valid hourly rate are required" });
+    }
+    const created = await store.createStudio(data);
+    return res.status(201).json({ success: true, message: "Studio listed successfully", data: created });
+  } catch (err) { return next(err); }
+});
+
+async function requireOwner(req, res) {
+  const studio = await store.getStudio(req.params.id);
+  if (!studio) { res.status(404).json({ success: false, message: "Studio not found" }); return null; }
+  if (studio.ownerEmail !== req.user.email) {
+    res.status(403).json({ success: false, message: "Forbidden: you do not own this listing" });
+    return null;
+  }
+  return studio;
+}
+
+const updateStudio = async (req, res, next) => {
+  try {
+    const existing = await requireOwner(req, res);
+    if (!existing) return;
+    const data = studioFields({ ...existing, ...(req.body || {}) }, req.user);
+    const updated = await store.updateStudio(req.params.id, data);
+    res.json({ success: true, message: "Studio updated successfully", data: updated });
+  } catch (err) { next(err); }
+};
+app.put("/api/studios/:id", verifyToken, updateStudio);
+app.patch("/api/studios/:id", verifyToken, updateStudio);
+
+app.delete("/api/studios/:id", verifyToken, async (req, res, next) => {
+  try {
+    const existing = await requireOwner(req, res);
+    if (!existing) return;
+    await store.deleteStudio(req.params.id);
+    return res.json({ success: true, message: "Studio deleted successfully" });
+  } catch (err) { return next(err); }
+});
+
 // __MORE_ROUTES__
 
 app.use((req, res) => res.status(404).json({ success: false, message: "Route not found" }));
